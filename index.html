@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GODS — The Awakening</title>
+<style>
+:root{--gold:#e8bd43;--ink:#101522;--panel:#171f31;--line:#46536b}
+*{box-sizing:border-box}body{margin:0;background:#101522;color:#f5f2e9;font-family:system-ui,Arial;overflow:hidden;touch-action:none}
+#app{height:100dvh;display:flex;flex-direction:column;max-width:1000px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#0b101b;border-bottom:1px solid var(--line);gap:8px}
+h1{font-size:18px;margin:0;color:var(--gold);letter-spacing:2px}#hud{display:flex;gap:10px;font-size:12px;flex-wrap:wrap;justify-content:flex-end}
+.stat{background:#202b40;border:1px solid #394861;padding:5px 8px;border-radius:8px}
+#stage{position:relative;flex:1;min-height:0;background:#1d382d;overflow:hidden}
+canvas{width:100%;height:100%;display:block}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#080d18dd,#080d18ee);padding:18px;overflow:auto}
+.panel{width:min(520px,100%);background:#151f30;border:1px solid #53617a;border-radius:18px;padding:22px;box-shadow:0 16px 50px #0008;text-align:center}
+.panel h2{margin:0 0 10px;color:var(--gold)}.panel p{line-height:1.5;color:#d7deea}
+button{border:1px solid #8b7535;background:linear-gradient(#e8c65d,#b88927);color:#171717;font-weight:800;border-radius:10px;padding:11px 15px;margin:5px;min-height:42px}
+button.secondary{background:#26334a;color:#f5f2e9;border-color:#596a86}
+button:disabled{opacity:.4}
+.choices{display:flex;flex-wrap:wrap;justify-content:center}
+#bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;background:#0b101b}
+#message{font-size:12px;color:#d8e2f1;flex:1}
+#controls{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,42px);gap:4px}
+#controls button{margin:0;padding:0;background:#26334a;color:white;border:1px solid #64738d;font-size:18px}
+#controls .up{grid-column:2}#controls .left{grid-column:1;grid-row:2}#controls .down{grid-column:2;grid-row:2}#controls .right{grid-column:3;grid-row:2}
+#actions{display:flex;flex-direction:column;gap:5px}#actions button{margin:0;min-width:82px;padding:8px}
+.hidden{display:none!important}.small{font-size:12px;color:#b9c5d8}
+@media(min-width:700px){#bottom{padding:10px 18px}#controls{grid-template-columns:56px 56px 56px;grid-template-rows:48px 48px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>GODS</h1><div id="hud">
+ <span class="stat">❤️ <b id="hp">100</b></span><span class="stat">⚡ <b id="energy">100</b></span>
+ <span class="stat">🟠 <b id="orbs">10</b></span><span class="stat">💎 <b id="crystals">5</b></span>
+ <span class="stat">DAY <b id="day">1/4</b></span>
+</div></header>
+<div id="stage"><canvas id="game"></canvas><div id="overlay"><div class="panel" id="menu">
+<h2>THE AWAKENING</h2><p>A new world is waiting. Choose your god and begin your journey.</p>
+<div class="choices"><button data-god="Fire">🔥 Fire</button><button data-god="Water">💧 Water</button><button data-god="Earth">🌿 Earth</button><button data-god="Wind">🌪️ Wind</button></div>
+<p class="small">Collect the glowing orbs, gather crystals, and survive the forest.</p>
+</div></div></div>
+<div id="bottom">
+<div id="message">Choose a god to begin.</div>
+<div id="controls">
+<button class="up" data-move="up">▲</button><button class="left" data-move="left">◀</button><button class="down" data-move="down">▼</button><button class="right" data-move="right">▶</button>
+</div>
+<div id="actions"><button id="power">POWER</button><button id="interact" class="secondary">REST</button></div>
+</div>
+</div>
+<script>
+(()=>{
+const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d'),overlay=document.querySelector('#overlay'),menu=document.querySelector('#menu');
+const ui={hp:document.querySelector('#hp'),energy:document.querySelector('#energy'),orbs:document.querySelector('#orbs'),crystals:document.querySelector('#crystals'),day:document.querySelector('#day'),message:document.querySelector('#message')};
+let W=800,H=500,player={x:400,y:250,r:15,hp:100,energy:100,unstable:0,orbs:10,crystals:5},god='Fire',started=false,day=1,dayTicks=0,world=[],enemies=[],keys={},last=0,attackFlash=0;
+const colors={Fire:'#ff7b35',Water:'#56c9f4',Earth:'#80c56b',Wind:'#d9e7ff'};
+function resize(){let r=canvas.getBoundingClientRect();let d=Math.min(devicePixelRatio||1,2);canvas.width=Math.floor(r.width*d);canvas.height=Math.floor(r.height*d);ctx.setTransform(d,0,0,d,0,0);W=r.width;H=r.height;}
+new ResizeObserver(resize).observe(canvas);resize();
+function say(s){ui.message.textContent=s}
+function updateHud(){ui.hp.textContent=Math.max(0,Math.round(player.hp));ui.energy.textContent=Math.round(player.energy)+' +'+Math.round(player.unstable);ui.orbs.textContent=player.orbs;ui.crystals.textContent=player.crystals;ui.day.textContent=day+'/4'}
+function spawn(){world=[];enemies=[];for(let i=0;i<18;i++)world.push({x:35+Math.random()*(W-70),y:35+Math.random()*(H-70),type:Math.random()<.72?'orb':'crystal',taken:false});for(let i=0;i<3;i++)enemies.push({x:70+Math.random()*(W-140),y:70+Math.random()*(H-140),hp:3,alive:true})}
+function start(g){god=g;started=true;player={x:W/2,y:H/2,r:15,hp:100,energy:100,unstable:0,orbs:10,crystals:5};day=1;dayTicks=0;spawn();overlay.classList.add('hidden');say(g+' God awakened. Explore and collect resources.');updateHud()}
+document.querySelectorAll('[data-god]').forEach(b=>b.onclick=()=>start(b.dataset.god));
+function drawTree(x,y){ctx.fillStyle='#183b2b';ctx.beginPath();ctx.arc(x,y,24,0,Math.PI*2);ctx.fill();ctx.fillStyle='#28563a';ctx.beginPath();ctx.arc(x-7,y-8,17,0,Math.PI*2);ctx.fill()}
+function render(){ctx.clearRect(0,0,W,H);ctx.fillStyle='#254b36';ctx.fillRect(0,0,W,H);
+for(let i=0;i<30;i++){let x=(i*137)%W,y=(i*83)%H;drawTree(x,y)}
+ctx.strokeStyle='#54744b';ctx.lineWidth=34;ctx.beginPath();ctx.moveTo(0,H*.72);ctx.bezierCurveTo(W*.25,H*.55,W*.6,H*.85,W,H*.35);ctx.stroke();
+for(const o of world){if(o.taken)continue;ctx.save();ctx.shadowBlur=15;ctx.shadowColor=o.type==='orb'?'#ff9b37':'#64e7ff';ctx.fillStyle=o.type==='orb'?'#ff9b37':'#66e8ff';ctx.beginPath();if(o.type==='orb')ctx.arc(o.x,o.y,7,0,Math.PI*2);else{ctx.moveTo(o.x,o.y-10);ctx.lineTo(o.x+8,o.y);ctx.lineTo(o.x,o.y+10);ctx.lineTo(o.x-8,o.y);ctx.closePath()}ctx.fill();ctx.restore()}
+for(const e of enemies){if(!e.alive)continue;ctx.fillStyle='#9b4350';ctx.beginPath();ctx.arc(e.x,e.y,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='white';ctx.font='10px sans-serif';ctx.fillText('✦',e.x-4,e.y+4)}
+ctx.save();ctx.shadowBlur=22;ctx.shadowColor=colors[god];ctx.fillStyle=colors[god];ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();ctx.restore();ctx.fillStyle='#101522';ctx.beginPath();ctx.arc(player.x+5,player.y-4,3,0,Math.PI*2);ctx.fill();
+if(attackFlash>0){ctx.strokeStyle=colors[god];ctx.lineWidth=4;ctx.beginPath();ctx.arc(player.x,player.y,48,0,Math.PI*2);ctx.stroke();attackFlash--}
+}
+function step(t){let dt=Math.min((t-last)/16.67||1,2);last=t;if(started){let dx=0,dy=0;if(keys.left)dx--;if(keys.right)dx++;if(keys.up)dy--;if(keys.down)dy++;let n=Math.hypot(dx,dy)||1;player.x=Math.max(18,Math.min(W-18,player.x+dx/n*3.2*dt));player.y=Math.max(18,Math.min(H-18,player.y+dy/n*3.2*dt));
+for(const o of world){if(!o.taken&&Math.hypot(player.x-o.x,player.y-o.y)<25){o.taken=true;if(o.type==='orb'){player.orbs++;say('Orb collected.')}else{player.crystals++;say('Crystal collected.')}}}
+for(const e of enemies){if(!e.alive)continue;let d=Math.hypot(player.x-e.x,player.y-e.y);if(d<180&&d>1){e.x+=(player.x-e.x)/d*.65*dt;e.y+=(player.y-e.y)/d*.65*dt}if(d<25){player.hp-=.06*dt}}
+dayTicks+=dt;if(dayTicks>1800){dayTicks=0;day++;if(day>4){day=1;say('Day 4 complete! You survived. A new cycle begins.')}else say('Day '+day+': keep exploring.')}
+if(player.hp<=0){player.hp=0;started=false;showEnd('Your journey pauses here. Your gathered resources are kept for the next attempt.')}
+updateHud()}render();requestAnimationFrame(step)}
+requestAnimationFrame(step);
+function showEnd(title){overlay.classList.remove('hidden');overlay.innerHTML='<div class="panel"><h2>'+title+'</h2><p>Your progress in this session: '+player.orbs+' orbs and '+player.crystals+' crystals.</p><button id="again">TRY AGAIN</button></div>';document.querySelector('#again').onclick=()=>{overlay.innerHTML=menu.outerHTML;let m=overlay.querySelector('#menu');m.querySelectorAll('[data-god]').forEach(b=>b.onclick=()=>start(b.dataset.god))}}
+function power(){if(!started)return;if(player.energy>=25){player.energy-=25;attackFlash=14;let hit=0;for(const e of enemies){if(e.alive&&Math.hypot(player.x-e.x,player.y-e.y)<95){e.hp-=god==='Fire'?2:1;hit++;if(e.hp<=0){e.alive=false;player.orbs+=2}}}say(hit?'Your '+god+' power struck nearby enemies.':'Your '+god+' power surged.');}else if(player.unstable>=10){player.unstable-=10;attackFlash=14;say('Unstable energy released!')}else say('Not enough energy. Rest to recover.');updateHud()}
+document.querySelector('#power').onclick=power;
+document.querySelector('#interact').onclick=()=>{if(!started)return;player.energy=Math.min(100,player.energy+18);player.hp=Math.min(100,player.hp+8);say('You rested and recovered.');updateHud()};
+document.querySelectorAll('[data-move]').forEach(b=>{let k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+window.addEventListener('keydown',e=>{let k=e.key.replace('Arrow','').toLowerCase();if(['up','down','left','right'].includes(k)){keys[k]=true;e.preventDefault()}if(e.code==='Space')power()});
+window.addEventListener('keyup',e=>{let k=e.key.replace('Arrow','').toLowerCase();if(['up','down','left','right'].includes(k))keys[k]=false});
+})();
+</script>
+</body></html>
